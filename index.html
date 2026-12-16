@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>For Jueeli</title>
+<meta name="description" content="A little something for Jueeli.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05010a;color:#fff;overflow:hidden;font-family:"Space Grotesk",system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#intro{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(circle at 50% 45%,#3a0a2a 0%,#05010a 70%);z-index:5;transition:opacity 1.2s ease}
+#intro.gone{opacity:0;pointer-events:none}
+#intro h1{font:700 clamp(40px,9vw,72px)/1.05 "Dancing Script",cursive;margin:0 0 28px;color:#ffd6e7;text-shadow:0 0 24px #ff2d7a}
+#open{all:unset;cursor:pointer;width:120px;height:120px;display:grid;place-items:center;margin:auto;animation:beat 1.2s infinite}
+#open svg{width:100%;filter:drop-shadow(0 0 22px #ff2d7a)}
+#open:focus-visible{outline:2px solid #ffd6e7;outline-offset:8px;border-radius:50%}
+#intro p{margin:22px 0 0;color:#ffb3cf;font-size:16px;opacity:.85}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.15)}30%{transform:scale(1)}45%{transform:scale(1.1)}}
+#msg{position:fixed;left:0;right:0;bottom:7vh;text-align:center;pointer-events:none;z-index:3;padding:0 16px}
+#msg span{display:inline-block;opacity:0;transform:translateY(14px) scale(.8);transition:opacity .5s,transform .5s;font:700 clamp(34px,8vw,84px)/1.05 "Dancing Script",cursive;color:#fff;text-shadow:0 0 10px #ff2d7a,0 0 34px #ff2d7a}
+#msg span.on{opacity:1;transform:none}
+#yt{position:fixed;left:-9999px;top:0;width:200px;height:200px}
+@media (prefers-reduced-motion:reduce){#open{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg" aria-live="polite"></div>
+<div id="intro">
+  <div>
+    <h1>For Jueeli</h1>
+    <button id="open" aria-label="Open">
+      <svg viewBox="0 0 32 29"><path fill="#ff2d7a" d="M23.6 0c-3.4 0-6.3 2.7-7.6 5.6C14.7 2.7 11.8 0 8.4 0 3.8 0 0 3.8 0 8.4c0 9.4 9.5 11.9 16 21.2 6.1-9.3 16-12.1 16-21.2C32 3.8 28.2 0 23.6 0z"/></svg>
+    </button>
+    <p>tap the heart (sound on)</p>
+  </div>
+</div>
+<div id="yt"><div id="ytp"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+{
+const PHRASE = "I LOVE YOU JUEELI!!XOXO";
+// Song: Massive Attack - Angel (official video). "Love you, love you, love you" starts ~1:48.
+// Change START/END (seconds) here, or add ?t=110 to the link, to fine-tune.
+const VIDEO = "hbe3CQamF8k";
+const qs = new URLSearchParams(location.search);
+const START = +qs.get("t") || 106;
+const END = START + 48;
+
+/* ---------- music ---------- */
+let player, ready = false, wantPlay = false;
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("ytp", {
+    width: 200, height: 200, videoId: VIDEO,
+    playerVars: { start: START, playsinline: 1, controls: 0, rel: 0 },
+    events: {
+      onReady: () => { ready = true; if (wantPlay) play(); },
+      onStateChange: e => { if (e.data === YT.PlayerState.ENDED) player.seekTo(START, true); }
+    }
+  });
+};
+function play() {
+  if (!ready) { wantPlay = true; return; }
+  player.unMute(); player.setVolume(100);
+  player.seekTo(START, true); player.playVideo();
+  setInterval(() => { try { if (player.getCurrentTime() > END) player.seekTo(START, true); } catch (e) {} }, 500);
+}
+
+/* ---------- globe texture: the phrase written over every country ---------- */
+const W = 4096, H = 2048;
+const tex = document.createElement("canvas"); tex.width = W; tex.height = H;
+const g = tex.getContext("2d");
+g.fillStyle = "#0a0214"; g.fillRect(0, 0, W, H);
+const texture = new THREE.CanvasTexture(tex);
+texture.anisotropy = 8;
+
+document.fonts.ready.then(() => fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json")).then(r => r.json()).then(world => {
+  const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
+  const path = d3.geoPath(proj, g);
+  const countries = topojson.feature(world, world.objects.countries).features;
+  const cols = ["#ff2d7a", "#ff7eb0", "#ffd6e7", "#ff4d6d", "#ffffff", "#ff9ec4"];
+  countries.forEach((c, i) => {
+    const b = path.bounds(c);
+    if (!isFinite(b[0][0])) return;
+    g.save();
+    g.beginPath(); path(c); g.clip();
+    g.fillStyle = "rgba(255,45,122,.10)"; g.fillRect(b[0][0], b[0][1], b[1][0] - b[0][0], b[1][1] - b[0][1]);
+    const size = Math.max(9, Math.min(15, (b[1][0] - b[0][0]) / 14));
+    g.font = `700 ${size}px "Space Grotesk", sans-serif`;
+    const tw = g.measureText(PHRASE + "  ").width;
+    let row = 0;
+    for (let y = b[0][1] + size; y < b[1][1] + size; y += size * 1.25, row++) {
+      g.fillStyle = cols[(i + row) % cols.length];
+      for (let x = b[0][0] - (row % 3) * tw / 3; x < b[1][0]; x += tw) g.fillText(PHRASE, x, y);
+    }
+    g.restore();
+    g.strokeStyle = "rgba(255,180,210,.35)"; g.lineWidth = 1.2;
+    g.beginPath(); path(c); g.stroke();
+  });
+  texture.needsUpdate = true;
+});
+
+/* ---------- scene ---------- */
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.z = 4.2;
+
+const globe = new THREE.Group(); scene.add(globe);
+globe.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 96), new THREE.MeshBasicMaterial({ map: texture })));
+
+// pink atmosphere glow
+const glow = new THREE.Mesh(new THREE.SphereGeometry(1.12, 64, 64), new THREE.ShaderMaterial({
+  transparent: true, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  vertexShader: "varying vec3 n;void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader: "varying vec3 n;void main(){float i=pow(.72-dot(n,vec3(0,0,1.)),3.);gl_FragColor=vec4(1.,.18,.48,1.)*i;}"
+}));
+scene.add(glow);
+
+// stars + floating hearts
+function heartTex(color) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"); x.fillStyle = color; x.shadowColor = color; x.shadowBlur = 10;
+  x.translate(8, 10); x.scale(1.5, 1.5);
+  x.fill(new Path2D("M23.6 0c-3.4 0-6.3 2.7-7.6 5.6C14.7 2.7 11.8 0 8.4 0 3.8 0 0 3.8 0 8.4c0 9.4 9.5 11.9 16 21.2 6.1-9.3 16-12.1 16-21.2C32 3.8 28.2 0 23.6 0z"));
+  return new THREE.CanvasTexture(c);
+}
+const rndDir = () => { const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u); return new THREE.Vector3(s * Math.cos(a), u, s * Math.sin(a)); };
+const starGeo = new THREE.BufferGeometry(), sp = [];
+for (let i = 0; i < 1500; i++) { const v = rndDir().multiplyScalar(20 + Math.random() * 30); sp.push(v.x, v.y, v.z); }
+starGeo.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffc2da, size: 0.06 })));
+
+const hearts = [], hTex = [heartTex("#ff2d7a"), heartTex("#ff9ec4"), heartTex("#ffffff")];
+for (let i = 0; i < 60; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: hTex[i % 3], transparent: true, opacity: 0, depthWrite: false }));
+  const d = rndDir(), r = 1.3 + Math.random() * 1.4;
+  s.userData = { d, r, sp: 0.2 + Math.random() * 0.5, ph: Math.random() * 6 };
+  s.scale.setScalar(0.05 + Math.random() * 0.08);
+  scene.add(s); hearts.push(s);
+}
+
+// floating phrase labels orbiting the globe
+function labelTex(t) {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 128;
+  const x = c.getContext("2d"); x.font = '700 64px "Space Grotesk", sans-serif';
+  x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#fff";
+  x.shadowColor = "#ff2d7a"; x.shadowBlur = 18; x.fillText(t, 512, 64);
+  return new THREE.CanvasTexture(c);
+}
+const labels = [];
+document.fonts.ready.then(() => {
+  const lt = labelTex(PHRASE);
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, transparent: true, opacity: 0, depthWrite: false }));
+    s.scale.set(1.2, 0.15, 1);
+    s.userData = { a: i / 6 * Math.PI * 2, tilt: (Math.random() - .5) * 1.2, r: 1.45 + Math.random() * .25 };
+    scene.add(s); labels.push(s);
+  }
+});
+
+/* ---------- interaction: drag to spin ---------- */
+let rotY = 0, rotX = 0.35, velY = 0.0025, drag = null;
+canvas.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  velY = (e.clientX - drag.x) * 0.005; rotY += velY;
+  rotX = Math.max(-1.2, Math.min(1.2, rotX + (e.clientY - drag.y) * 0.005));
+  drag = { x: e.clientX, y: e.clientY };
+});
+addEventListener("pointerup", () => drag = null);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.position.z = camera.aspect < 0.8 ? 5.6 : 4.2;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+let started = false, t0 = 0;
+const clock = new THREE.Clock();
+(function loop() {
+  requestAnimationFrame(loop);
+  const t = clock.getElapsedTime(), k = started ? Math.min(1, (t - t0) / 3) : 0;
+  if (!drag) { velY += (0.0025 - velY) * 0.02; rotY += velY; }
+  globe.rotation.set(rotX, rotY, 0);
+  hearts.forEach(h => {
+    const u = h.userData, r = u.r + Math.sin(t * u.sp + u.ph) * 0.15;
+    h.position.copy(u.d).multiplyScalar(r).applyAxisAngle(new THREE.Vector3(0, 1, 0), t * 0.1 * u.sp);
+    h.material.opacity = k * (0.5 + 0.5 * Math.sin(t * 2 + u.ph));
+  });
+  labels.forEach(l => {
+    const u = l.userData, a = u.a + t * 0.25;
+    l.position.set(Math.cos(a) * u.r, Math.sin(a * 0.7) * 0.4 + u.tilt * 0.5, Math.sin(a) * u.r);
+    l.material.opacity = k * Math.max(0, l.position.z / u.r) * 0.9;
+  });
+  const s = started ? 0.6 + 0.4 * k : 0.6;
+  globe.scale.setScalar(s); glow.scale.setScalar(s);
+  renderer.render(scene, camera);
+})();
+
+/* ---------- open ---------- */
+const msg = document.getElementById("msg");
+msg.innerHTML = [...PHRASE].map(ch => `<span>${ch === " " ? "&nbsp;" : ch}</span>`).join("");
+document.getElementById("open").addEventListener("click", () => {
+  play();
+  document.getElementById("intro").classList.add("gone");
+  started = true; t0 = clock.getElapsedTime();
+  [...msg.children].forEach((s, i) => setTimeout(() => s.classList.add("on"), 2200 + i * 140));
+});
+}
+</script>
+</body>
+</html>
